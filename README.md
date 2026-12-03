@@ -249,7 +249,6 @@ All policy checks must pass before merge.
 | `make policy` | Run Conftest against unit tests + rendered apps |
 | `make validate` | render + policy |
 | `make deploy` | Apply GitOps root to current cluster |
-| `make destroy` | Delete the kind cluster |
 
 ---
 

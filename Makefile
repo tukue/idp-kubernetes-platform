@@ -1,10 +1,10 @@
 IMAGE ?= ghcr.io/tukue/devsecops-advisor:0.1.0
 ADVISOR_REPO ?= https://github.com/tukue/devsecops-platform-agent.git
 
-.PHONY: help doctor bootstrap build load deploy undeploy validate policy render destroy clean
+.PHONY: help doctor bootstrap build load deploy undeploy validate policy render clean
 
 help:
-	@echo "Targets: doctor bootstrap build load deploy undeploy validate policy render destroy clean"
+	@echo "Targets: doctor bootstrap build load deploy undeploy validate policy render clean"
 
 doctor:
 	@for cmd in kind kubectl docker git python3; do command -v $$cmd >/dev/null || { echo "Missing required command: $$cmd"; exit 1; }; done
@@ -38,9 +38,6 @@ policy:
 	kubectl kustomize apps | conftest test --policy policies/kubernetes --all-namespaces --output github -
 
 validate: render policy
-
-destroy:
-	kind delete cluster --name idp
 
 clean:
 	rm -rf /tmp/idp-*

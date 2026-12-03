@@ -143,7 +143,7 @@ idp-kubernetes-platform/
 ├── policies/kubernetes/     Conftest/OPA rules + unit tests
 ├── scripts/bootstrap-kind.sh  One-command local demo (pinned Argo CD + sha256)
 ├── docs/                    This document
-├── Makefile                 bootstrap / render / policy / deploy / destroy
+├── Makefile                 bootstrap / render / policy / deploy
 └── .github/workflows/       validate.yml (render, policy, shellcheck)
 ```
 
