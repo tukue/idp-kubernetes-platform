@@ -1,0 +1,70 @@
+name: Validate
+
+on:
+  pull_request:
+    paths:
+      - "clusters/**"
+      - "gitops/**"
+      - "platform/**"
+      - "apps/**"
+      - "policies/**"
+      - "scripts/**"
+      - "Makefile"
+      - ".github/workflows/validate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "clusters/**"
+      - "gitops/**"
+      - "platform/**"
+      - "apps/**"
+      - "policies/**"
+      - ".github/workflows/validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render kustomizations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-kubectl@v4
+      - name: Render gitops, platform, apps
+        run: |
+          kubectl kustomize gitops > /dev/null
+          kubectl kustomize platform > /dev/null
+          kubectl kustomize apps > /dev/null
+          echo "all kustomizations render OK"
+
+  policy:
+    name: Conftest policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Conftest
+        run: |
+          curl --fail --location --silent --show-error \
+            --output conftest.tar.gz \
+            https://github.com/open-policy-agent/conftest/releases/download/v0.68.2/conftest_0.68.2_Linux_x86_64.tar.gz
+          echo "e8144c6d6d2ae0260b869caa60c7c262a1f95ac63ec1e5d2fb19be452d606347  conftest.tar.gz" | sha256sum --check
+          tar --extract --gzip --file conftest.tar.gz conftest
+          sudo install --mode 0755 conftest /usr/local/bin/conftest
+      - name: Verify policy tests
+        run: conftest verify --policy policies/kubernetes
+      - name: Test rendered app manifests
+        uses: azure/setup-kubectl@v4
+      - name: Run conftest against rendered apps
+        run: kubectl kustomize apps | conftest test --policy policies/kubernetes --all-namespaces --output github -
+
+  bootstrap-script:
+    name: Shellcheck bootstrap script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck scripts/bootstrap-kind.sh

@@ -1,0 +1,15 @@
+# Local artifacts
+*.tar.gz
+rendered.yaml
+kubectl
+/tmp/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Terraform (future)
+.terraform/
+*.tfstate*
