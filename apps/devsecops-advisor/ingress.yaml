@@ -5,6 +5,12 @@ metadata:
   namespace: ai-agents
   labels:
     app.kubernetes.io/name: devsecops-advisor
+  annotations:
+    # Basic auth at the edge; secret created by scripts/bootstrap-kind.sh
+    # (htpasswd entry under key "auth"). Port-forward bypasses this — local debug only.
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: devsecops-advisor-auth
+    nginx.ingress.kubernetes.io/auth-realm: "DevSecOps Advisor"
 spec:
   ingressClassName: nginx
   rules:

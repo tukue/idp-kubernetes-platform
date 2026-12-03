@@ -72,6 +72,25 @@ deny contains msg if {
   msg := sprintf("%s %s container %s must not use the latest image tag", [input.kind, input.metadata.name, container.name])
 }
 
+# Images with no tag (e.g. "nginx", "registry:5000/api") implicitly resolve to :latest.
+# Digest references (repo@sha256:...) are immutable and allowed.
+deny contains msg if {
+  is_workload
+  container := pod_spec.containers[_]
+  not image_has_tag(container.image)
+  msg := sprintf("%s %s container %s must use an explicit image tag or digest (implicit latest is denied)", [input.kind, input.metadata.name, container.name])
+}
+
+image_has_tag(image) if {
+  contains(image, "@")
+}
+
+image_has_tag(image) if {
+  parts := split(image, "/")
+  last := parts[count(parts) - 1]
+  contains(last, ":")
+}
+
 deny contains msg if {
   is_workload
   container := pod_spec.containers[_]

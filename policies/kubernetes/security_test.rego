@@ -44,3 +44,25 @@ test_latest_image_is_denied if {
   result := deny with input as insecure
   result[_] == "Deployment secure-api container api must not use the latest image tag"
 }
+
+test_implicit_latest_image_is_denied if {
+  insecure := object.union(secure_deployment, {"spec": {"template": {"spec": {"containers": [{"name": "api", "image": "registry.example/api"}]}}}})
+  result := deny with input as insecure
+  result[_] == "Deployment secure-api container api must use an explicit image tag or digest (implicit latest is denied)"
+}
+
+test_implicit_latest_with_registry_port_is_denied if {
+  insecure := object.union(secure_deployment, {"spec": {"template": {"spec": {"containers": [{"name": "api", "image": "registry.example:5000/api"}]}}}})
+  result := deny with input as insecure
+  result[_] == "Deployment secure-api container api must use an explicit image tag or digest (implicit latest is denied)"
+}
+
+test_digest_image_is_allowed if {
+  digested := object.union(secure_deployment, {"spec": {"template": {"spec": {"containers": [{"name": "api", "image": "registry.example/api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}}}})
+  result := deny with input as digested
+  not any_startswith(result, "Deployment secure-api container api must use an explicit image tag")
+}
+
+any_startswith(messages, prefix) if {
+  startswith(messages[_], prefix)
+}

@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
       - name: Install Conftest
         run: |
           curl --fail --location --silent --show-error \
@@ -54,8 +56,6 @@ jobs:
           sudo install --mode 0755 conftest /usr/local/bin/conftest
       - name: Verify policy tests
         run: conftest verify --policy policies/kubernetes
-      - name: Test rendered app manifests
-        uses: azure/setup-kubectl@v4
       - name: Run conftest against rendered apps
         run: kubectl kustomize apps | conftest test --policy policies/kubernetes --all-namespaces --output github -
 

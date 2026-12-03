@@ -31,9 +31,9 @@ This will:
 Then:
 
 ```bash
-# Access the advisor UI
+# Access the advisor UI (basic auth — credentials printed by make bootstrap)
 kubectl -n ai-agents port-forward svc/devsecops-advisor 7860:80
-open http://localhost:7860
+open http://localhost:7860   # port-forward bypasses ingress auth; local debug only
 
 # Argo CD UI
 kubectl -n argocd port-forward svc/argocd-server 8080:443
@@ -41,7 +41,9 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Or use the ingress: add `127.0.0.1 advisor.localtest.me` to `/etc/hosts` → http://advisor.localtest.me
+Or use the ingress (requires basic auth): add `127.0.0.1 advisor.localtest.me` to `/etc/hosts` → http://advisor.localtest.me
+
+> **Auth:** the Gradio app has no built-in login. Ingress enforces HTTP basic auth via the `devsecops-advisor-auth` secret (created by `make bootstrap`; credentials printed once). Do not expose the Service without the Ingress. App-level auth is on the roadmap.
 
 ## Repository layout
 
@@ -65,7 +67,7 @@ See [docs/architecture.md](docs/architecture.md) for the full design.
 
 Policy runs in CI on every PR (`make policy` locally):
 
-- no `:latest` tags, pinned images only
+- no `:latest` tags (explicit or implicit) — pinned tags or digests only
 - read-only root filesystem, non-root, no privilege escalation, drop ALL caps
 - CPU/memory requests **and** limits required
 - startup, readiness, and liveness probes required

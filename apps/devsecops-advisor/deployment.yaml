@@ -51,6 +51,9 @@ spec:
               value: /home/advisor/.cache/huggingface
             - name: GRADIO_TEMP_DIR
               value: /tmp/gradio
+          # Note: Gradio has no built-in auth in this build. Access control is
+          # enforced at the ingress (basic auth). Do not expose the Service
+          # directly; prefer Ingress. App-level auth is on the roadmap.
           startupProbe:
             httpGet:
               path: /
