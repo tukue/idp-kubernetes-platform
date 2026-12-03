@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devsecops-advisor
+  namespace: ai-agents
+  labels:
+    app.kubernetes.io/name: devsecops-advisor
+    app.kubernetes.io/component: "ai-agent"
+    app.kubernetes.io/part-of: "idp"
+    platform.example.com/owner: "platform-team"
+    platform.example.com/environment: "dev"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: devsecops-advisor
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: devsecops-advisor
+        app.kubernetes.io/component: "ai-agent"
+        app.kubernetes.io/part-of: "idp"
+      annotations:
+        prometheus.io/scrape: "false"
+    spec:
+      serviceAccountName: devsecops-advisor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: advisor
+          image: ghcr.io/tukue/devsecops-advisor:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 7860
+              protocol: TCP
+          env:
+            - name: GRADIO_ANALYTICS_ENABLED
+              value: "False"
+            - name: HF_HOME
+              value: /home/advisor/.cache/huggingface
+            - name: GRADIO_TEMP_DIR
+              value: /tmp/gradio
+          # Note: Gradio has no built-in auth in this build. Access control is
+          # enforced at the ingress (basic auth). Do not expose the Service
+          # directly; prefer Ingress. App-level auth is on the roadmap.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: model-cache
+              mountPath: /home/advisor/.cache
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: model-cache
+          emptyDir:
+            sizeLimit: 4Gi

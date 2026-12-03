@@ -1,136 +1,113 @@
-# IDP — Self-Service Internal Developer Platform on Kubernetes
+# IDP — Self-Service Platform for AI Agents on Kubernetes
 
-An **Internal Developer Platform (IDP)** that gives engineering teams a golden path to ship software on Kubernetes — self-service, governed, and without waiting on a platform team.
+A self-service Internal Developer Platform that ships **AI agents to Kubernetes** with GitOps delivery, policy guardrails, and hardened defaults.
 
-## What is a Self-Service IDP?
+**Flagship workload:** the [DevSecOps Advisor](https://github.com/tukue/devsecops-platform-agent) — an AI security advisor (Gradio) that classifies infrastructure findings and recommends remediation. [Live on Hugging Face Spaces](https://huggingface.co/spaces/Tukue/platform-eng-agent-advisor).
 
-An Internal Developer Platform is the layer between your infrastructure and your developers. Instead of opening tickets to get environments, databases, or deployments, developers self-serve through paved roads:
+## Why
 
-- **Self-service provisioning** — spin up namespaces, environments, and services on demand
-- **Golden paths** — opinionated templates so every service is deployed the same, secure way
-- **Guardrails, not gatekeepers** — policy and security are enforced automatically in the background
-- **Built-in developer experience** — logs, metrics, traces, and previews out of the box
-
-## Why?
-
-| Without an IDP | With an IDP |
+| Without a platform | With this platform |
 |---|---|
-| Tickets and manual requests | Self-service, minutes not days |
-| Snowflake deployments | Standardized golden paths |
-| Security bolted on later | Policy-as-code baked in |
-| Platform team is a bottleneck | Platform team builds product, not tickets |
+| Tickets to deploy an agent | Golden path: manifests in `apps/`, Argo CD does the rest |
+| Insecure snowflake deployments | Conftest policy gate + Pod Security `restricted` |
+| Manual cluster setup | `make bootstrap` → kind + Argo CD + apps in one command |
+| Drift between Git and cluster | Argo CD automated sync, prune, self-heal |
 
-## Architecture
+## Quick start (local demo)
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     Developer Experience                    │
-│        CLI · Web Portal · Git · Backstage (optional)        │
-└────────────────────────────┬────────────────────────────────┘
-                             │
-┌────────────────────────────▼────────────────────────────────┐
-│                     Control Plane (API)                     │
-│        Catalog · Templates · Environments · RBAC            │
-└───────┬─────────────────────┬─────────────────────┬─────────┘
-        │                     │                     │
-┌───────▼───────┐   ┌─────────▼─────────┐   ┌───────▼────────┐
-│  Provisioning │   │  Delivery (GitOps)│   │  Policies      │
-│  (namespaces, │   │  (Argo CD / Flux) │   │  (OPA/Gatekeep.│
-│   resources)  │   │                   │   │   Kyverno)     │
-└───────┬───────┘   └─────────┬─────────┘   └───────┬────────┘
-        │                     │                     │
-┌───────▼─────────────────────▼─────────────────────▼─────────┐
-│                    Kubernetes Clusters                       │
-│   Workloads · Ingress · Secrets · Observability · RBAC      │
-└─────────────────────────────────────────────────────────────┘
-```
-
-## Core Capabilities
-
-### 1. Self-Service Environments
-Developers create preview, staging, and production environments on demand — each isolated with its own namespace, quotas, and network policies.
-
-### 2. Service Scaffolding (Golden Paths)
-Spin up a new service from a template with CI/CD, monitoring, and security defaults already wired in.
-
-### 3. GitOps Delivery
-All changes flow through Git. Argo CD (or Flux) reconciles the desired state onto the cluster — auditable, revertible, reproducible.
-
-### 4. Policy & Guardrails
-- Admission control with OPA/Gatekeeper or Kyverno
-- Required labels, resource limits, and security contexts
-- Network policies and Pod Security Standards
-- No direct `kubectl` access to production
-
-### 5. Built-in Observability
-Metrics, logs, and traces provisioned automatically for every service (Prometheus, Grafana, Loki, OpenTelemetry).
-
-## Developer Workflow
+**Prereqs:** `kind`, `kubectl`, `docker`, `git`
 
 ```bash
-# 1. Scaffold a new service
-idp new service my-api --template spring-boot
-
-# 2. Create a preview environment for a pull request
-idp env create pr-123 --from main
-
-# 3. Deploy to staging (merged to main = auto-deploy)
-git push origin main
-
-# 4. Promote to production
-idp promote my-api --env production --version v1.4.2
+make bootstrap
 ```
 
-## Tech Stack (Reference)
+This will:
 
-| Layer | Options |
-|---|---|
-| Orchestration | Kubernetes (EKS / GKE / AKS / bare metal) |
-| GitOps | Argo CD, Flux |
-| Provisioning | Crossplane, Helm, Kustomize, Terraform |
-| Policy | OPA Gatekeeper, Kyverno |
-| Developer Portal | Backstage (optional) |
-| Observability | Prometheus, Grafana, Loki, Tempo |
-| Secrets | External Secrets Operator, SOPS, Vault |
-| Service Mesh (optional) | Istio, Linkerd |
+1. Create a local `kind` cluster (ports 80/443 mapped)
+2. Build the advisor image from [devsecops-platform-agent](https://github.com/tukue/devsecops-platform-agent) and load it into kind
+3. Install Argo CD
+4. Apply the GitOps root — Argo CD reconciles `platform/` (ingress-nginx) and `apps/` (advisor)
 
-## Getting Started
+Then:
 
 ```bash
-git clone https://github.com/tukue/idp-kubernetes-platform.git
-cd idp-kubernetes-platform
+# Access the advisor UI (basic auth — credentials printed by make bootstrap)
+kubectl -n ai-agents port-forward svc/devsecops-advisor 7860:80
+open http://localhost:7860   # port-forward bypasses ingress auth; local debug only
 
-# Prerequisites: kubectl, helm, a reachable Kubernetes cluster
-
-# Install the platform components
-helm install idp ./charts/idp --namespace idp-system --create-namespace
-
-# Verify
-kubectl get pods -n idp-system
+# Argo CD UI
+kubectl -n argocd port-forward svc/argocd-server 8080:443
+# password:
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 ```
 
-## Repository Layout
+Or use the ingress (requires basic auth): add `127.0.0.1 advisor.localtest.me` to `/etc/hosts` → http://advisor.localtest.me
+
+> **Auth:** the Gradio app has no built-in login. Ingress enforces HTTP basic auth via the `devsecops-advisor-auth` secret (created by `make bootstrap`; credentials printed once). Do not expose the Service without the Ingress. App-level auth is on the roadmap.
+
+## Repository layout
 
 ```
 idp-kubernetes-platform/
-├── README.md
-├── charts/                  # Helm charts for platform components
-├── templates/               # Golden-path service templates
-├── policies/                # Policy-as-code definitions
-├── environments/            # Environment blueprints (dev/stage/prod)
-├── gitops/                  # Argo CD / Flux configurations
-└── docs/                    # Architecture & user documentation
+├── clusters/kind/          # kind cluster config (local demo)
+├── gitops/                 # Argo CD app-of-apps root (AppProject, Applications)
+├── platform/               # platform services (ingress-nginx via Helm)
+├── apps/
+│   └── devsecops-advisor/  # flagship AI agent: Deploy/SVC/Ingress/HPA/PDB/NetPol
+├── policies/kubernetes/    # Conftest/OPA policy-as-code (CI gate)
+├── scripts/bootstrap-kind.sh
+├── docs/architecture.md
+├── Makefile
+└── .github/workflows/validate.yml
 ```
+
+See [docs/architecture.md](docs/architecture.md) for the full design.
+
+## Guardrails
+
+Policy runs in CI on every PR (`make policy` locally):
+
+- no `:latest` tags (explicit or implicit) — pinned tags or digests only
+- read-only root filesystem, non-root, no privilege escalation, drop ALL caps
+- CPU/memory requests **and** limits required
+- startup, readiness, and liveness probes required
+- owner + environment labels required on every workload
+
+All policy checks must pass before merge.
+
+## CI
+
+`validate.yml` runs on every PR touching platform paths:
+
+1. **Render** — `kubectl kustomize` for `gitops/`, `platform/`, `apps/`
+2. **Policy** — Conftest unit tests + rendered-manifest gate
+3. **Shellcheck** — bootstrap script lint
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make bootstrap` | Full local demo: kind + image + Argo CD + apps |
+| `make render` | Validate all Kustomize trees render |
+| `make policy` | Run Conftest against unit tests + rendered apps |
+| `make validate` | render + policy |
+| `make deploy` | Apply GitOps root to current cluster |
+| `make destroy` | Delete the kind cluster |
 
 ## Roadmap
 
-- [ ] Self-service environment API
-- [ ] Service catalog & scaffolding
-- [ ] GitOps integration (Argo CD)
-- [ ] Policy enforcement (Kyverno / Gatekeeper)
-- [ ] Backstage developer portal
-- [ ] Cost visibility per team/service
-- [ ] Ephemeral PR preview environments
+- [ ] GHCR image build workflow (auto-build advisor image on agent release)
+- [ ] Second AI agent onboarded via the same golden path
+- [ ] External Secrets + sealed secrets for agent config
+- [ ] Prometheus/Grafana stack + agent `/metrics`
+- [ ] Kyverno admission webhook (runtime enforcement, not just CI)
+- [ ] dev/stage/prod promotion via Argo CD ApplicationSets
+- [ ] Backstage service catalog
+
+## Related repos
+
+- **[devsecops-platform-agent](https://github.com/tukue/devsecops-platform-agent)** — AI agent source code
+- **[azure-platform-gitops](https://github.com/tukue/azure-platform-gitops)** — Azure AKS reference platform (Terraform, Key Vault, enterprise policy); patterns ported from there
 
 ## License
 
